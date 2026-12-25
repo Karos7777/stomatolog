@@ -63,7 +63,7 @@ def test_claims_are_labelled_by_where_they_come_from():
     reasons = {r["text"]: r["basis"] for r in score_doctor(d, "endo", ROWS)["reasons"]}
     assert reasons["В анкете указано: стоматолог-эндодонтист"] == "заявлено"
     assert reasons["YDoc сверил документ об обучении по этой теме"] == "подтверждено"
-    assert any(r.startswith("Клиника указывает в услугах: микроскоп") for r in reasons)
+    assert reasons["Клиника пишет в 2ГИС: лечение под микроскопом"] == "заявлено"
     d2 = doctor("Без учёбы", ("Стоматолог-эндодонтист",))
     assert any(r["basis"] == "нет данных" and "нет обучения по этой теме" in r["text"] for r in score_doctor(d2, "endo", ROWS)["reasons"])
 
@@ -100,5 +100,8 @@ def test_api_recommends_doctors_with_reasons():
     scores = [i["score"] for i in res["items"]]
     assert scores == sorted(scores, reverse=True) and all(i["reasons"] for i in res["items"])
     only = client.post("/api/recommend/doctors", json={"need": "endo", "limit": 100, "only_profile": True}).json()
-    assert only["total"] == only["with_profile"] > 0 and all(i["profile_match"] for i in only["items"])
+    assert only["total"] == only["with_profile"] + only["with_courses"] > 0 and only["with_courses"] > 5
+    assert all(i["profile_match"] or i["trained"] for i in only["items"])
+    kid = client.post("/api/recommend/doctors", json={"need": "endo", "case": "kid", "limit": 5}).json()
+    assert kid["specialty_label"] == "детский стоматолог"
     assert client.post("/api/recommend/doctors", json={"need": "nope"}).status_code == 400

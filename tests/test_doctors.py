@@ -1,11 +1,12 @@
+import json
 from datetime import date
 
 import pytest
 
 from app.database import link_workplace
 from app.models import Clinic
-from app.verification.doctors import analyze_doctor, check_text, detect_country
-from tools.crawl_ydoc import parse_profile
+from app.verification.doctors import analyze_doctor, check_text, detect_country, summarize_reviews
+from tools.crawl_ydoc import looks_broken, parse_profile, review_topics
 
 TODAY = date(2026, 10, 1)
 
@@ -84,30 +85,100 @@ def test_free_text_check():
     assert "противоречия" in r["verdict"]
 
 
-def test_parse_profile_from_markup():
-    page = (
-        '<title>Иванов Иван Иванович, стоматолог - отзывы | Бишкек - YDoc</title>'
-        '<h1><span class="d-block text-h5 text--text mb-2" itemprop=name> Иванов Иван Иванович <span></span></span></h1>'
-        '<div class="b-doctor-intro__specs mb-4"><a class=b-doctor-intro__spec href="/x/"> стоматолог-хирург </a></div>'
-        '<div data-documents-verified-open="{ isEducationConfirmed: true, isCategoryConfirmed: false, categoryExpiresDate: \'\', '
-        'isScienceConfirmed: false, }"><div>Стаж 12 лет</div></div> Обновлено 01.09.2026 '
-        ":lpu-address-list='[{\"lpu_id\": 5, \"lpu\": {\"name\": \"Стоматология «Тест»\"}, \"address\": \"ул. Тестовая, 1\", "
-        "\"lat\": 42.87, \"lon\": 74.6, \"workplaces\": []}]' "
-        '<div id=educations><div class="b-doctor-details__data-title text-body-1">КГМА</div></div>'
-        '<div class="b-doctor-details__item-description pl-7"><div class="text-body-1 text-info--text mb-1">2014</div>'
-        '<div class="text-body-1 text--text mb-1">Стоматология <img src=/diplom-blue.png></div>'
-        '<div class="text-body-2 text-info--text">Базовое образование</div></div></div><div id=rating>'
-        '<div class="b-review-card year2026 b-review-card_positive" data-review-id=7 data-review-type=doctor>'
-        '<div content=2026-08-01 itemprop=datePublished></div><meta content=80 itemprop=ratingValue>'
-        '<span> Отзыв проверен </span></div><div id=documents></div>')
-    d = parse_profile(page, "/bishkek/vrach/9-ivanov/")
+def nuxt_page(context):
+    """Страница YDoc: данные лежат плоским списком, где значения ссылаются друг на друга номерами."""
+    flat = []
+
+    def put(v):
+        i = len(flat)
+        flat.append(None)
+        if isinstance(v, dict):
+            flat[i] = {k: put(x) for k, x in v.items()}
+        elif isinstance(v, list):
+            flat[i] = [put(x) for x in v]
+        else:
+            flat[i] = v
+        return i
+    flat.append(["ShallowReactive", 1])
+    put({"state": {"$spage-context": context}})
+    return f'<h1>x</h1><script type="application/json" id="__NUXT_DATA__">{json.dumps(flat, ensure_ascii=False)}</script>'
+
+
+def profile_context(**over):
+    review = {"id": 7, "dt_created": "2026-08-01 10:00:00", "avg_rate": 1, "is_negative": False, "is_deleted": False,
+              "is_unconfirmed": False, "is_hidden_for_verification": False, "comment": "Лечила <b>канал</b> под микроскопом",
+              "comment_plus": "Сделали снимок", "comment_minus": None, "lpuaddr_text": "Стоматология «Тест», ул. Тестовая",
+              "review_verification_statuses": ["Подтверждён записью на&nbsp;приём", "Проверен модератором"]}
+    ctx = {
+        "doctor": {"fio": "Иванов Иван Иванович", "forges_documents": False, "allrates": 1, "dt_modified": 1788220800},
+        "doctor_display": {"experience_data": 12, "has_trust_sign": True, "fake_document_type_list": [],
+                           "category_document": {"category": 3, "valid_until": None}},
+        "doctor_town_specialities": [{"name": "Стоматолог-хирург"}],
+        "doctor_educations": [{"year2": "2014", "university": {"name": "КГМА"}, "get_edtype_display": "базовое образование",
+                               "base_spec": {"name": "Стоматология"}, "official_spec": None}],
+        "doctor_courses": [{"year": "2026", "name": "Эндодонтия"}],
+        "doctor_documents": [{"doc_type": {"name": "Диплом о медицинском образовании"}, "hide": True}],
+        "doctor_manipulations": [{"frequency": 30, "mtype": {"name": "Пульпит зуба", "translit": "pulpit-zuba"}},
+                                 {"frequency": 10, "mtype": {"name": "Периодонтит", "translit": "periodontit"}}],
+        "lpu_addresses_serialized": json.dumps([{"lpu_id": 5, "lpu": {"name": "Стоматология «Тест»", "translit": "5-test"},
+                                                 "address": "ул. Тестовая, 1", "lat": 42.87, "lon": 74.6,
+                                                 "workplaces": [{"spec": {"name": "Стоматолог"}, "age_min": 14}]}]),
+        "rates": {"__items__": [review]},
+    }
+    ctx.update(over)
+    return ctx
+
+
+def test_parse_profile_from_embedded_data():
+    d = parse_profile(nuxt_page(profile_context()), "/bishkek/vrach/9-ivanov/")
     assert d["name"] == "Иванов Иван Иванович" and d["experience_years"] == 12
     assert d["specialties"] == ["Стоматолог-хирург"] and d["documents_verified"]["education"]
-    assert d["education"] == [{"institution": "КГМА", "year": 2014, "specialty": "Стоматология",
-                               "kind": "Базовое образование"}]
-    assert d["workplaces"][0]["name"] == "Стоматология «Тест»" and d["workplaces"][0]["lng"] == 74.6
-    assert d["reviews"] == [{"id": "7", "date": "2026-08-01", "rating": 4, "verified": True, "verification": [],
-                             "origin": None, "negative": False}]
+    assert d["education"][0] == {"institution": "КГМА", "year": 2014, "specialty": "Стоматология", "kind": "Базовое образование"}
+    assert d["education"][1]["specialty"] == "Эндодонтия" and "Курсы" in d["education"][1]["kind"]
+    assert d["workplaces"][0]["slug"] == "5-test" and d["workplaces"][0]["lng"] == 74.6 and d["workplaces"][0]["age_from"] == 14
+    assert [(t["name"], t["share"]) for t in d["treats"]] == [("Пульпит зуба", 75), ("Периодонтит", 25)]
+    assert d["category_claimed"] == "высшая категория" and not d["documents_verified"]["category"]
+    r = d["reviews"][0]
+    assert r["rating"] == 4 and r["verified"] and r["topics"] == ["endo", "microscope", "xray"]
+    assert "Лечила" not in json.dumps(d, ensure_ascii=False)      # тексты отзывов не храним
+
+
+def test_hidden_and_deleted_reviews_are_skipped():
+    ctx = profile_context()
+    ctx["rates"]["__items__"] += [{"id": 8, "is_deleted": True}, {"id": 9, "is_hidden_for_verification": True}]
+    assert [r["id"] for r in parse_profile(nuxt_page(ctx), "/x/")["reviews"]] == ["7"]
+
+
+def test_review_topics_need_a_tooth_canal_or_nerve():
+    assert review_topics("Удалили нерв и запломбировали три канала") == ["endo"]
+    assert review_topics("Воспалился нерв, поставили коффердам") == ["endo", "rubber_dam"]
+    assert review_topics("Потратила все нервы, нервничала зря") == []
+    assert review_topics("Смотрите мой телеканал") == []
+
+
+def test_crawl_result_is_rejected_when_site_changes():
+    page = "<html><h1>Новая вёрстка</h1></html>"
+    empty = [parse_profile(page, f"/bishkek/vrach/{i}-x/") for i in range(200)]
+    assert "нет имени" in looks_broken(empty)
+    good = [parse_profile(nuxt_page(profile_context()), f"/bishkek/vrach/{i}-x/") for i in range(200)]
+    assert looks_broken(good) is None and "всего" in looks_broken(good[:5])
+
+
+def test_moderated_review_is_not_a_confirmed_visit():
+    rows = [{"rating": 5, "verified": True, "verification": ["Проверен искусственным интеллектом", "Проверен модератором"],
+             "topics": ["microscope"]},
+            {"rating": 5, "verified": True, "verification": ["Записан со слов пациента по телефону"], "topics": ["endo"]},
+            {"rating": 5, "verified": True, "verification": ["Проверен модератором"], "topics": ["microscope"], "abroad": True},
+            {"rating": 1, "verified": True, "verification": ["Подтверждён записью на приём"], "topics": ["endo"]}]
+    s = summarize_reviews(rows)
+    assert (s["count"], s["verified"], s["moderated"], s["abroad"], s["negative"]) == (4, 2, 2, 1, 1)
+    assert s["topics"]["endo"] == {"count": 1, "confirmed": 1, "here": 1}          # жалоба не доказывает хорошее лечение
+    assert s["topics"]["microscope"] == {"count": 2, "confirmed": 0, "here": 1}
+
+
+def test_forged_document_is_a_red_flag():
+    d = parse_profile(nuxt_page(profile_context(doctor={"fio": "Х", "forges_documents": True})), "/bishkek/vrach/1-x/")
+    assert any("поддельный" in f for f in analyze_doctor(d)["red_flags"])
 
 
 def test_link_workplace_by_distance_and_name():

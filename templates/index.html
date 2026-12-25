@@ -36,6 +36,7 @@
         <h1>Найдём врача, которому можно доверять</h1>
         <p class="lead">Выберите, что нужно. Покажем врачей, которые подходят именно под эту задачу, и объясним, что о них подтверждено, а что врач или клиника только заявляют.</p>
         <div class="needs">
+          <button class="need" data-need="endo"><span>🔬</span>Пульпит, каналы</button>
           <button class="need" data-need="caries"><span>🦷</span>Вылечить зуб</button>
           <button class="need" data-need="emergency"><span>⚡</span>Болит прямо сейчас</button>
           <button class="need" data-need="implant"><span>🔩</span>Имплант</button>
@@ -45,8 +46,8 @@
           <button class="need" data-need="prosthetics"><span>👑</span>Коронка, винир</button>
           <button class="need" data-need="hygiene"><span>✨</span>Чистка зубов</button>
           <button class="need" data-need="sedation"><span>😴</span>Лечение во сне</button>
-          <button class="need" data-need="endo"><span>🔬</span>Каналы, микроскоп</button>
         </div>
+        <div class="cases" id="cases" role="group" aria-label="Какой случай" hidden></div>
         <div class="seg" role="group" aria-label="Что показать">
           <button class="seg-btn active" data-view="doctors">Врачи</button>
           <button class="seg-btn" data-view="clinics">Клиники</button>

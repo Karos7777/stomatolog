@@ -1,4 +1,5 @@
 <title>DentBishkek</title>
+<meta name="claude:search" content="Подбор стоматолога в Бишкеке: врачи и клиники под задачу (пульпит и лечение каналов, имплант, брекеты, ребёнку, срочная боль), с пометкой, что подтверждено, что заявлено и чего никто не знает. Лицензии Минздрава, рейтинги 2ГИС, анкеты врачей, цены клиник. Узкая страница под телефон с четырьмя вкладками, поиском и фильтрами.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -76,6 +77,20 @@ h3 { font-size: 16px; font-weight: 650; }
 details.unk summary { cursor: pointer; color: var(--accent); font-weight: 500; }
 .tips { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--surface); font-size: 14px; }
 .tips ul { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; }
+.tips p { margin: 8px 0 0; }
+.tips.hint { background: var(--accent-soft); border-color: transparent; }
+.tips.urgent { background: var(--bad-bg); border-color: transparent; }
+.tips .stop-title { display: block; margin-top: 12px; }
+.cite { font-size: 12px; white-space: nowrap; }
+.cases { display: flex; flex-wrap: wrap; gap: 8px; }
+.case { border: 1px solid var(--line); border-radius: 999px; background: var(--surface); padding: 8px 14px; min-height: 44px; font-size: 14px; cursor: pointer; }
+.case[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.tips summary { cursor: pointer; font-weight: 600; }
+.cost { font-size: 14px; }
+.cost ul, .tips ul.market { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 4px; }
+.cost li, .market li { display: flex; justify-content: space-between; gap: 14px; }
+.cost li b, .market li b { white-space: nowrap; font: 500 14px var(--mono); }
+.tips ul.market li { display: grid; grid-template-columns: 84px 96px minmax(0, 1fr); justify-content: start; align-items: baseline; }
 
 .summary { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
 .summary .n { font-family: var(--mono); font-weight: 500; }
@@ -89,6 +104,7 @@ details.unk summary { cursor: pointer; color: var(--accent); font-weight: 500; }
 .card-head h3 { overflow-wrap: anywhere; }
 .addr { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .tag { display: inline-block; font: 500 11px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin-left: 6px; color: var(--muted); vertical-align: 2px; }
+.card-head:has(.fit) { grid-template-columns: auto minmax(0, 1fr) auto; }
 .vrow { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
 .pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; }
 .pill.good { background: var(--good-bg); color: var(--good); }
@@ -162,6 +178,7 @@ footer { padding-block: 8px 28px; font-size: 12.5px; color: var(--muted); }
       <p class="lead">Выберите, что нужно. Покажем врачей, которые подходят под задачу, и что о каждом подтверждено, а что только заявлено. Клиники можно посмотреть отдельно.</p>
     </div>
     <div class="needs" id="needs"></div>
+    <div class="cases" id="cases" role="group" aria-label="Какой случай" hidden></div>
     <div class="seg" role="group" aria-label="Что показать">
       <button class="seg-btn" data-view="doctors" aria-pressed="true">Врачи</button>
       <button class="seg-btn" data-view="clinics" aria-pressed="false">Клиники</button>
@@ -231,9 +248,9 @@ footer { padding-block: 8px 28px; font-size: 12.5px; color: var(--muted); }
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const LEVEL = { good: "Можно доверять", ok: "Проверьте пункты с !", bad: "Не рекомендуем без проверки" };
   const GLYPH = { ok: "✓", warn: "!", bad: "✕", unknown: "?" };
-  const NEEDS = [["caries", "Вылечить зуб"], ["emergency", "Болит прямо сейчас"], ["implant", "Имплант"], ["ortho", "Брекеты, элайнеры"],
+  const NEEDS = [["endo", "Пульпит, каналы"], ["caries", "Вылечить зуб"], ["emergency", "Болит прямо сейчас"], ["implant", "Имплант"], ["ortho", "Брекеты, элайнеры"],
     ["kids", "Ребёнку"], ["extraction", "Удалить зуб"], ["prosthetics", "Коронка, винир"], ["hygiene", "Чистка зубов"],
-    ["sedation", "Лечение во сне"], ["endo", "Каналы, микроскоп"]].filter((n) => DATA.recommend[n[0]]);
+    ["sedation", "Лечение во сне"]].filter((n) => DATA.recommend[n[0]]);
   const byId = new Map(DATA.clinics.map((c) => [c.id, c]));
   const doctors = DATA.doctors.map((d) => Object.assign({}, d, {
     q: [d.name, d.specialties.join(" "), d.clinics.map((c) => c.name).join(" "), d.workplaces.join(" "),
@@ -283,7 +300,7 @@ footer { padding-block: 8px 28px; font-size: 12.5px; color: var(--muted); }
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => showTab(t.dataset.tab)));
 
   /* ---------- Подобрать ---------- */
-  const pick = { view: "doctors", need: NEEDS.some((n) => n[0] === "caries") ? "caries" : NEEDS[0][0], shown: 5 };
+  const pick = { view: "doctors", need: NEEDS[0][0], case: null, shown: 5 };
   $("#needs").innerHTML = NEEDS.map((n) => `<button class="need" data-need="${n[0]}" aria-pressed="false">${esc(n[1])}</button>`).join("");
   const BASIS = { "подтверждено": "confirmed", "заявлено": "claimed", "нет данных": "unknown" };
   const SIGN = { "+": ["plus", "+"], "-": ["minus", "−"], "?": ["unk", "?"] };
@@ -295,19 +312,47 @@ footer { padding-block: 8px 28px; font-size: 12.5px; color: var(--muted); }
       (unknown.length ? `<details class="more unk"><summary>Чего мы не знаем (${unknown.length})</summary><ul class="reasons" style="margin-top:8px">${unknown.map(li).join("")}</ul></details>` : "");
   }
 
+  const years = (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "год" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "года" : "лет"}`;
+  const som = (n) => `${String(n).replace(/\B(?=(\d{3})+$)/g, "\u00a0")}\u00a0сом`;
+  const cite = (s) => `<a class="cite" href="${esc(s.url)}" target="_blank" rel="noopener" title="${esc(s.title)}">источник</a>`;
+
+  function costHtml(cost) {
+    if (!cost) return "";
+    const first = cost.lines[0];
+    return `<details class="more"><summary>Цены клиники: ${esc(first.name)} — ${som(first.price)}</summary>
+      <div class="cost"><ul>${cost.lines.map((l) => `<li><span>${esc(l.name)}</span><b>${som(l.price)}</b></li>`).join("")}</ul></div>
+      <p class="muted">Прайс на YDoc${cost.updated ? " от " + esc(cost.updated.split("-").reverse().join(".")) : ""}.
+        <a href="${esc(cost.url)}" target="_blank" rel="noopener">${cost.more ? `Весь прайс, ещё ${cost.more} по теме` : "Весь прайс"} ↗</a></p></details>`;
+  }
+
+  function guideHtml(g, market) {
+    const li = (x) => `<li>${esc(x.text)} ${cite(x.source)}</li>`;
+    const canals = { 1: "1 канал", 2: "2 канала", 3: "3 канала", 4: "4 канала", 5: "5 каналов" };
+    return `
+      ${g.hint ? `<div class="tips hint">${esc(g.hint)} ${g.hint_sources.map(cite).join(" ")}</div>` : ""}
+      <div class="tips urgent"><b>Срочно.</b> ${esc(g.emergency.text)} ${cite(g.emergency.source)}</div>
+      <details class="tips"><summary>Что увидеть в кресле и когда лучше уйти</summary>
+        <p>Спрашивать не нужно: на вопросы всегда отвечают «да». Смотрите сами.</p><ul>${g.see.map(li).join("")}</ul>
+        <b class="stop-title">Когда лучше уйти</b><ul>${g.stop.map(li).join("")}</ul><p class="muted">${esc(g.diagnosis)}</p></details>
+      ${market && market.rows.length ? `<details class="tips"><summary>Сколько обычно стоит первое лечение каналов: ${market.rows.filter((r) => r.canals === 1 || r.canals === 3).map((r) => `${canals[r.canals]} — ${som(r.median)}`).join(", ")}</summary>
+        <ul class="market">${market.rows.map((r) => `<li><span>${canals[r.canals] || r.canals}</span><b>${som(r.median)}</b><span class="muted">${r.min === r.max ? "" : `от ${som(r.min)} до ${som(r.max)}`}</span></li>`).join("")}</ul>
+        <p class="muted">Медиана по прайсам ${market.clinics} клиник на YDoc. Пломба, снимки и анестезия часто оплачиваются отдельно.</p></details>` : ""}`;
+  }
+
   function docRecCard(d, pos) {
     const c = d.clinic, full = c ? byId.get(c.id) : null;
     return `<article class="card">
       <div class="card-head"><span class="pos">${pos}</span>
-        <div><h3>${esc(d.name)}</h3><p class="addr">${esc(d.specialties.join(", ") || "Стоматолог")}${d.experience ? " · стаж " + d.experience + " лет" : ""}</p></div></div>
-      <div class="vrow"><div class="chips">
-          ${d.profile ? '<span class="chip good">Специальность указана</span>' : '<span class="chip">Общий стоматолог</span>'}
-          ${d.verified ? '<span class="chip good">Документы проверены</span>' : '<span class="chip">Документы не проверены</span>'}
-          <span class="chip info">Достоверность: ${esc(d.confidence)}</span></div>
+        <div><h3>${esc(d.name)}</h3><p class="addr">${esc(d.specialties.join(", ") || "Стоматолог")}${d.experience ? " · стаж " + years(d.experience) : ""}</p></div>
         <div class="fit" title="Соответствие задаче по бумагам, а не качество лечения"><b>${d.score}</b><span>из 100</span></div></div>
+      <div class="vrow"><div class="chips">
+          ${d.profile ? '<span class="chip good">Специальность указана</span>' : d.trained ? '<span class="chip good">Курсы по эндодонтии</span>' : '<span class="chip">Общий стоматолог</span>'}
+          ${d.verified ? '<span class="chip good">Документы проверены</span>' : '<span class="chip">Документы не проверены</span>'}
+          <span class="chip info">Достоверность: ${esc(d.confidence)}</span></div></div>
       ${reasonsHtml(d.reasons)}
+      ${costHtml(d.cost)}
       <p class="where">${c ? `Принимает: <button class="linkbtn" data-clinic-name="${esc(c.name)}">${esc(c.name)}</button> <span class="muted">(${esc(c.address)})</span>` +
-        (full ? ` · <span class="muted">${full.rating == null ? "без рейтинга" : fmt(full.rating) + " ★, " + full.volume + " оценок"}</span>` : "") : "Клинику определить не удалось"}
+        (full ? ` · <span class="muted">${full.rating == null ? "без рейтинга" : fmt(full.rating) + " ★, " + full.volume + " оценок"}</span>` : "") : d.workplace ? `Принимает: ${esc(d.workplace)} <span class="muted">(в 2ГИС не нашли)</span>` : "Клинику определить не удалось"}
         ${d.others.length ? `<span class="muted"> · ещё: ${esc(d.others.join(", "))}</span>` : ""}</p>
       <div class="links"><a href="${esc(d.url)}" target="_blank" rel="noopener">Анкета на YDoc ↗</a></div></article>`;
   }
@@ -315,11 +360,17 @@ footer { padding-block: 8px 28px; font-size: 12.5px; color: var(--muted); }
   function syncPick() {
     document.querySelectorAll(".need").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.need === pick.need)));
     document.querySelectorAll(".seg-btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === pick.view)));
-    const set = DATA.doctor_recs && DATA.doctor_recs[pick.need];
+    const all = (DATA.doctor_recs && DATA.doctor_recs[pick.need]) || {};
+    const ids = Object.keys(all);
+    if (!all[pick.case]) pick.case = ids[0];
+    const set = all[pick.case];
+    const showCases = pick.view === "doctors" && ids.length > 1;
+    $("#cases").hidden = !showCases;
+    $("#cases").innerHTML = showCases ? ids.map((k) => `<button class="case" data-case="${esc(k)}" aria-pressed="${k === pick.case}">${esc(all[k].case_label)}</button>`).join("") : "";
     const doctorsView = pick.view === "doctors" && set;
-    $("#o-profile").hidden = !doctorsView; $("#o-equip").hidden = !doctorsView || !(set && set.equipment_label);
+    $("#o-profile").hidden = !doctorsView || pick.case === "kid"; $("#o-equip").hidden = !doctorsView || !(set && set.equipment_label);
     if (set) {
-      $("#o-profile span").textContent = "В анкете указано: " + set.specialty_label;
+      $("#o-profile span").textContent = set.case_label ? "Эндодонтисты и врачи с курсами по эндодонтии" : "В анкете указано: " + set.specialty_label;
       $("#o-equip span").textContent = set.equipment_label ? "Клиника указывает: " + set.equipment_label : "";
     }
     $("#p-verified-label").textContent = doctorsView ? "Только врачи с проверенными документами" : "Только где есть врачи с проверенными документами";
@@ -330,12 +381,13 @@ footer { padding-block: 8px 28px; font-size: 12.5px; color: var(--muted); }
     const dset = syncPick();
     const out = $("#pick-out");
     if (dset) {
-      const rows = dset.items.filter((d) => (!$("#p-profile").checked || d.profile) && (!$("#p-equip").checked || d.equipment) &&
+      const rows = dset.items.filter((d) => (!$("#p-profile").checked || d.profile || d.trained) && (!$("#p-equip").checked || d.equipment) &&
         (!$("#p-verified").checked || d.verified));
       if (!rows.length) { out.innerHTML = '<div class="empty">Таких врачей не нашлось. Снимите галочки или выберите другую задачу.</div>'; return; }
-      out.innerHTML = `<div class="summary"><b>${esc(dset.label)}: подходят <span class="n">${dset.total}</span> врачей</b>
-          <span class="count">у ${dset.with_profile} в анкете указано: ${esc(dset.specialty_label)}</span></div>
-        ${dset.tips && dset.tips.length ? `<div class="tips"><b>Что увидеть на приёме. Спрашивать бесполезно: на вопросы всегда отвечают «да».</b><ul>${dset.tips.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>` : ""}
+      out.innerHTML = `<div class="summary"><b>${esc(dset.label)}${pick.case && pick.case !== "any" ? `, «${esc(dset.case_label.toLowerCase())}»` : ""}: подходят <span class="n">${dset.total}</span> врачей</b>
+          <span class="count">у ${dset.with_profile} в анкете указано: ${esc(dset.specialty_label)}${dset.with_courses ? `, ещё у ${dset.with_courses} есть курсы по эндодонтии` : ""}</span></div>
+        ${dset.guide ? guideHtml(dset.guide, dset.market) : ""}
+        ${!dset.guide && dset.tips && dset.tips.length ? `<div class="tips"><b>Что увидеть на приёме. Спрашивать бесполезно: на вопросы всегда отвечают «да».</b><ul>${dset.tips.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>` : ""}
         ${rows.slice(0, pick.shown).map((d, i) => docRecCard(d, i + 1)).join("")}
         ${rows.length > pick.shown ? '<div class="more-row"><span class="muted">Лучшие ' + rows.length + ' из ' + dset.total + '</span><button class="btn" id="pick-more">Показать ещё 5</button></div>' : ""}
         <p class="muted">Число справа показывает, насколько анкета врача подходит под задачу, а не качество лечения. Каждая причина помечена: «подтверждено» (документ сверил YDoc, запись есть в реестре), «заявлено» (врач или клиника пишут сами) и «нет данных». Как врач работает руками, видно только на приёме.</p>`;
@@ -358,7 +410,11 @@ footer { padding-block: 8px 28px; font-size: 12.5px; color: var(--muted); }
   }
   $("#needs").addEventListener("click", (e) => {
     const b = e.target.closest(".need");
-    if (b) { pick.need = b.dataset.need; pick.shown = 5; renderPick(); }
+    if (b) { pick.need = b.dataset.need; pick.case = null; pick.shown = 5; renderPick(); }
+  });
+  $("#cases").addEventListener("click", (e) => {
+    const b = e.target.closest(".case");
+    if (b) { pick.case = b.dataset.case; pick.shown = 5; renderPick(); }
   });
   document.querySelectorAll(".seg-btn").forEach((b) => b.addEventListener("click", () => { pick.view = b.dataset.view; pick.shown = 5; renderPick(); }));
   ["p-verified", "p-profile", "p-equip"].forEach((id) => $("#" + id).addEventListener("change", () => { pick.shown = 5; renderPick(); }));
@@ -378,14 +434,15 @@ footer { padding-block: 8px 28px; font-size: 12.5px; color: var(--muted); }
       : esc(d.workplaces.join(", ") || "—");
     return `<article class="card">
       <div class="stack" style="gap:6px"><h3>${esc(d.name)}</h3>
-        <p class="addr">${esc(d.specialties.join(", ") || "Стоматолог")}${d.experience ? " · стаж " + d.experience + " лет" : ""}</p>
+        <p class="addr">${esc(d.specialties.join(", ") || "Стоматолог")}${d.experience ? " · стаж " + years(d.experience) : ""}</p>
         <div class="chips">${d.verified ? '<span class="chip good">Документы проверены на YDoc</span>' : '<span class="chip">Документы не проверены</span>'}
           ${d.foreign ? `<span class="chip info">Учёба за рубежом: ${esc(d.foreign_countries.join(", "))}</span>` : ""}</div></div>
       ${edu}
+      ${(d.treats || []).length ? `<p class="muted">Профиль лечения (со слов врача): ${d.treats.map((t) => `${esc(t.name.toLowerCase())} ${t.share}%`).join(", ")}</p>` : ""}
       ${d.checked_documents.length ? `<p class="muted">YDoc сверил: ${esc(d.checked_documents.join(", "))}</p>` : ""}
       ${d.red_flags.length ? `<ul class="flags bad">${d.red_flags.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       ${d.warnings.length ? `<ul class="flags warn">${d.warnings.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
-      <p class="where">Работает: ${where}${d.reviews.count ? ` · отзывы YDoc: ${fmt(d.reviews.mean)} ★ (${d.reviews.count}, подтверждено ${d.reviews.verified})` : ""}</p>
+      <p class="where">Работает: ${where}${d.reviews.count ? ` · отзывы YDoc: ${fmt(d.reviews.mean)} ★ (${d.reviews.count}, визит подтверждён у ${d.reviews.verified})` : ""}</p>
       <div class="links"><a href="${esc(d.url)}" target="_blank" rel="noopener">Анкета на YDoc ↗</a>${d.updated ? `<span class="muted">обновлена ${esc(d.updated)}</span>` : ""}</div></article>`;
   }
 
@@ -451,7 +508,7 @@ footer { padding-block: 8px 28px; font-size: 12.5px; color: var(--muted); }
       По точным адресам ${m.unlicensed_at_address} клиник Минздрав выявлял стоматологов без лицензии, но по одному адресу бывает много кабинетов.</p>
     <h2>Отзывы</h2>
     <p>Тексты отзывов 2ГИС по правилам сервиса не отдаёт, поэтому смотрим на цифры: почти одни пятёрки при сотнях оценок (так у ${m.big_clinics.with_5_0} из ${m.big_clinics.clinics_100plus} крупных клиник),
-      скачки числа оценок между обновлениями и расхождение с YDoc, где отзывы подтверждаются записью на приём или звонком.</p>
+      скачки числа оценок между обновлениями и расхождение с YDoc, где у части отзывов визит подтверждён записью или звонком.</p>
     <h2>Врачи</h2>
     <p>«Документы проверены» на YDoc значит, что площадка сверила скан с ФИО врача. Это сильнее слов клиники, но слабее ответа самого вуза. Проверенной считаем только ту строку образования, для которой есть сверенный документ.
       Российский диплом можно проверить самому по номеру на <a href="https://obrnadzor.gov.ru/" target="_blank" rel="noopener">obrnadzor.gov.ru</a>.</p>

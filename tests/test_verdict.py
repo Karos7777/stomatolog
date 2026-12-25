@@ -45,3 +45,9 @@ def test_sedation_without_anesthesia_in_license_is_bad():
 def test_not_in_registry_is_bad():
     c = Clinic(id="a", name="A", address="ул. Тестовая, 1", ratings=[obs(4.8, 300)], license={"status": "not_found"})
     assert run(c)["level"] == "bad"
+
+
+def test_arsenic_in_the_price_list_lowers_the_verdict():
+    c = Clinic(id="a", name="A", address="ул. Тестовая, 1", ratings=[obs(4.8, 300)], license=lic(), price_warning="Лечение мышьяком")
+    v = run(c)
+    assert v["level"] == "ok" and any("мышьяк" in x["title"] and x["status"] == "warn" for x in v["checks"])

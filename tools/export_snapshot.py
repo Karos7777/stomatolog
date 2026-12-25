@@ -14,11 +14,13 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from app.api import APP_VERSION, app
+from app.doctor_rank import NEEDS as DOCTOR_NEEDS
 
 TEMPLATE = Path(__file__).with_name("snapshot_template.html")
-NEEDS = ["caries", "emergency", "implant", "ortho", "kids", "extraction", "prosthetics", "hygiene", "sedation", "endo"]
+NEEDS = ["endo", "caries", "emergency", "implant", "ortho", "kids", "extraction", "prosthetics", "hygiene", "sedation"]
 PER_NEED = 20          # столько клиник отдаёт /api/recommend (потолок API)
 DOCTORS_PER_NEED = 80  # столько лучших врачей по каждой задаче кладём в снимок
+DOCTORS_PER_CASE = 40  # у пульпита семь случаев, на каждый свой список
 
 STANDALONE = """<!doctype html>
 <html lang="ru">
@@ -30,6 +32,7 @@ STANDALONE = """<!doctype html>
 body { margin: 0; font: 14px system-ui, sans-serif; }
 [hidden] { display: none !important; }
 </style>
+%s
 </head>
 <body>
 %s
@@ -71,7 +74,7 @@ def doctor_row(d):
         "clinics": [{"id": c["clinic_id"], "name": c["clinic_name"], "address": c.get("clinic_address")}
                     for c in d.get("clinics") or []],
         "workplaces": [w["name"] for w in d["workplaces"] if w.get("name")] if not d.get("clinics") else [],
-        "reviews": {k: d["reviews"][k] for k in ("count", "mean", "verified")},
+        "reviews": {k: d["reviews"][k] for k in ("count", "mean", "verified")}, "treats": d["treats"],
         "updated": d["profile_updated"],
     }
 
@@ -80,11 +83,11 @@ def doctor_rec_row(r):
     c = r["clinic"]
     return {
         "id": r["id"], "name": r["name"], "url": r["url"], "specialties": r["specialties"], "experience": r["experience"],
-        "score": r["score"], "confidence": r["confidence"], "profile": r["profile_match"], "equipment": r["equipment"],
+        "score": r["score"], "confidence": r["confidence"], "profile": r["profile_match"], "trained": r["trained"], "equipment": r["equipment"],
         "verified": r["documents_verified"], "foreign": r["foreign_countries"],
         "reasons": [[x["sign"], x["text"], x["basis"]] for x in r["reasons"]],
         "clinic": {"id": c["id"], "name": c["name"], "address": c["address"]} if c else None,
-        "others": r["other_clinics"][:3],
+        "others": r["other_clinics"][:3], "workplace": r["workplace"], "cost": r["cost"],
     }
 
 
@@ -118,9 +121,14 @@ def build() -> dict:
 
     doctor_recs = {}
     for need in NEEDS:
-        res = client.post("/api/recommend/doctors", json={"need": need, "limit": DOCTORS_PER_NEED}).json()
-        doctor_recs[need] = {k: res[k] for k in ("label", "specialty_label", "equipment_label", "tips", "total", "with_profile")}
-        doctor_recs[need]["items"] = [doctor_rec_row(r) for r in res["items"]]
+        # у пульпита свой список на каждый случай пациента, у остальных задач список один
+        for case in DOCTOR_NEEDS[need].get("cases") or [""]:
+            res = client.post("/api/recommend/doctors", json={
+                "need": need, "case": case or None, "limit": DOCTORS_PER_CASE if case else DOCTORS_PER_NEED}).json()
+            view = {k: res[k] for k in ("label", "case_label", "specialty_label", "equipment_label", "tips", "guide",
+                                        "market", "total", "with_profile", "with_courses")}
+            view["items"] = [doctor_rec_row(r) for r in res["items"]]
+            doctor_recs.setdefault(need, {})[case] = view
 
     reviews = {r["id"]: get(f"/api/check/reviews/{r['id']}")["points"] for r in rows}
     return {
@@ -138,7 +146,10 @@ def build() -> dict:
 def render(data: dict, standalone: bool = False) -> str:
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     page = TEMPLATE.read_text(encoding="utf-8").replace("/*__DATA__*/", payload)
-    return STANDALONE % page if standalone else page
+    if not standalone:
+        return page
+    head, body = page.split("</style>", 1)      # заголовок, шрифты и стили — в <head>, остальное — в <body>
+    return STANDALONE % (head + "</style>", body)
 
 
 def main():

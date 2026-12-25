@@ -120,6 +120,34 @@ def _kind_type(kind: Optional[str], title: str) -> Optional[str]:
     return None
 
 
+# YDoc помечает отзыв «проверен» и тогда, когда его просмотрели только модератор и алгоритм. Был ли визит, доказывают
+# лишь запись на приём, звонок пациенту или присланный документ.
+_VISIT = re.compile(r"запис|телефон|документ|чек|договор", re.I)
+
+
+def visit_confirmed(review: Dict) -> bool:
+    return any(_VISIT.search(s) for s in review.get("verification") or [])
+
+
+def summarize_reviews(reviews: List[Dict], on_profile: Optional[int] = None) -> Dict:
+    """verified — визит подтверждён, moderated — YDoc проверил только текст отзыва."""
+    rated = [r["rating"] for r in reviews if r.get("rating")]
+    good = [r for r in reviews if (r.get("rating") or 0) >= 4 or not r.get("rating") and not r.get("negative")]
+    about = {}
+    for topic in ("endo", "microscope", "rubber_dam"):
+        rows = [r for r in good if topic in (r.get("topics") or [])]
+        about[topic] = {"count": len(rows), "confirmed": sum(1 for r in rows if visit_confirmed(r)),
+                        "here": sum(1 for r in rows if not r.get("abroad"))}
+    verified = sum(1 for r in reviews if visit_confirmed(r))
+    return {"count": len(reviews), "verified": verified,
+            "moderated": sum(1 for r in reviews if r.get("verified") and not visit_confirmed(r)),
+            "abroad": sum(1 for r in reviews if r.get("abroad")),
+            "mean": round(sum(rated) / len(rated), 2) if rated else None,
+            "negative": sum(1 for r in rated if r <= 3),
+            "last": max((r["date"] for r in reviews if r.get("date")), default=None),
+            "topics": about, "total_on_profile": on_profile}
+
+
 def analyze_doctor(doc: Dict, today: Optional[date] = None) -> Dict:
     """Нормализованная карточка врача с проверками. doc — запись из data/ydoc_doctors.json."""
     today = today or date.today()
@@ -177,8 +205,9 @@ def analyze_doctor(doc: Dict, today: Optional[date] = None) -> Dict:
     if expired:
         warn.append("YDoc: " + expired[0].replace(". ", " — ") + ". Спросите действующий сертификат.")
 
-    reviews = doc.get("reviews") or []
-    rated = [r["rating"] for r in reviews if r.get("rating")]
+    if doc.get("forged_documents"):
+        red.append("YDoc отметил, что врач загрузил поддельный документ.")
+
     foreign = [e for e in entries if e["foreign"]]
     summary_parts = []
     for e in entries:
@@ -208,11 +237,9 @@ def analyze_doctor(doc: Dict, today: Optional[date] = None) -> Dict:
         "warnings": warn,
         "verification_level": level,
         "summary": summary_parts,
-        "reviews": {"count": len(reviews), "verified": sum(1 for r in reviews if r.get("verified")),
-                    "mean": round(sum(rated) / len(rated), 2) if rated else None,
-                    "negative": sum(1 for r in rated if r <= 3),
-                    "last": max((r["date"] for r in reviews if r.get("date")), default=None),
-                    "total_on_profile": doc.get("rating_count")},
+        "reviews": summarize_reviews(doc.get("reviews") or [], doc.get("rating_count")),
+        "treats": doc.get("treats") or [],
+        "category_claimed": doc.get("category_claimed"),
         "workplaces": doc.get("workplaces") or [],
         "profile_updated": doc.get("profile_updated"),
     }

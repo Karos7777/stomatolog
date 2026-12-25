@@ -151,6 +151,7 @@ class Clinic(BaseModel):
     sources: List[Source] = []
     coordinates: Optional[Dict[str, float]] = None
     multi_profile: bool = False          # многопрофильный медцентр: рейтинг не только за стоматологию
+    price_warning: Optional[str] = None  # строка про мышьяк из прайса клиники на YDoc
     curated: bool = True                 # False — карточка собрана автоматически из 2GIS API
 
     @property

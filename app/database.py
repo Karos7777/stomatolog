@@ -6,13 +6,15 @@ from typing import Dict, List, Optional, Tuple
 
 from app.models import (Clinic, CredentialClaim, CredentialEvidence, Doctor, LicenseInfo, RatingObservation,
                         ReviewAnalysis, Source)
-from app.verification.doctors import analyze_doctor
+from app.endo import read_prices
+from app.verification.doctors import analyze_doctor, visit_confirmed
 from app.verification.licenses import check_clinic, load_registry, names_similarity
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 CLINICS_FILE = DATA_DIR / "clinics.json"
 GIS_FILE = DATA_DIR / "gis_bishkek.json"
 YDOC_FILE = DATA_DIR / "ydoc_doctors.json"
+PRICES_FILE = DATA_DIR / "ydoc_prices.json"
 LEGACY_FILE = DATA_DIR / "legacy_audit.json"
 ANALYSES_DIR = DATA_DIR / "review_analyses"
 
@@ -77,11 +79,15 @@ def link_workplace(workplace: Dict, clinics: List[Clinic]) -> Tuple[Optional[Cli
 
 class ClinicRepository:
     def __init__(self, clinics_file: Path = CLINICS_FILE, analyses_dir: Path = ANALYSES_DIR,
-                 gis_file: Optional[Path] = GIS_FILE, ydoc_file: Optional[Path] = YDOC_FILE):
+                 gis_file: Optional[Path] = GIS_FILE, ydoc_file: Optional[Path] = YDOC_FILE,
+                 prices_file: Optional[Path] = PRICES_FILE):
         self.clinics_file = clinics_file
         self.analyses_dir = analyses_dir
         self.gis_file = gis_file
         self.ydoc_file = ydoc_file
+        self.prices_file = prices_file
+        self.prices: Dict[int, Dict] = {}     # прайс клиники YDoc по lpu_id
+        self.prices_meta: Dict = {}
         self.doctors: List[Dict] = []
         self.ydoc_meta: Dict = {}
         self.meta: Dict = {}
@@ -145,12 +151,20 @@ class ClinicRepository:
                 notes=[f"Карточка собрана автоматически из 2GIS API: {item['name']}."]))
 
         clinics = curated + auto
+        self._load_prices()
         self._attach_ydoc(clinics)
         for c in clinics:
             if c.license.method != "manual":
                 c.license = _license_for(c)
         self._clinics = clinics
         self.version += 1
+
+    def _load_prices(self) -> None:
+        self.prices, self.prices_meta = {}, {}
+        if self.prices_file and self.prices_file.exists():
+            raw = json.loads(self.prices_file.read_text(encoding="utf-8"))
+            self.prices_meta = raw.get("meta", {})
+            self.prices = {c["lpu_id"]: read_prices(c) for c in raw.get("clinics", [])}
 
     def _attach_ydoc(self, clinics: List[Clinic]) -> None:
         """Врачи с YDoc: разбор анкеты, привязка к клинике, подтверждённые отзывы как вторая площадка."""
@@ -170,7 +184,10 @@ class ClinicRepository:
                 clinic, how = link_workplace(w, clinics)
                 if clinic and clinic.id not in [l["clinic_id"] for l in links]:
                     links.append({"clinic_id": clinic.id, "clinic_name": clinic.name,
-                                  "clinic_address": clinic.address, "how": how})
+                                  "clinic_address": clinic.address, "how": how, "lpu_id": w.get("lpu_id")})
+                    arsenic = self.prices.get(w.get("lpu_id"), {}).get("features", {}).get("arsenic")
+                    if arsenic:
+                        clinic.price_warning = arsenic[0]["name"]
                     self._add_doctor(clinic, a, fetched)
                     for r in doc.get("reviews", []):
                         reviews_by_clinic.setdefault(clinic.id, {})[r["id"]] = r
@@ -178,10 +195,12 @@ class ClinicRepository:
             self.doctors.append(a)
         by_id = {c.id: c for c in clinics}
         for cid, reviews in reviews_by_clinic.items():
-            rated = [r["rating"] for r in reviews.values() if r.get("rating")]
+            # отзывы о работе врача в другой стране к этой клинике не относятся
+            local = [r for r in reviews.values() if r.get("rating") and not r.get("abroad")]
+            rated = [r["rating"] for r in local]
             if len(rated) < 3:
                 continue
-            confirmed = sum(1 for r in reviews.values() if r.get("verified"))
+            confirmed = sum(1 for r in local if visit_confirmed(r))
             by_id[cid].ratings.append(RatingObservation(
                 platform="ydoc", rating=round(sum(rated) / len(rated), 2), reviews_count=len(rated),
                 source=Source(url="https://ydoc.kg/bishkek/stomatolog/", observed=fetched, via="platform_page",

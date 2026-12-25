@@ -320,3 +320,22 @@ details.unk summary { cursor: pointer; color: var(--accent); }
 .tips ul { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; }
 
 [hidden] { display: none !important; }
+
+/* пульпит: случай пациента, советы, цены */
+.cases { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.case { border: 1px solid var(--border); background: var(--surface); color: inherit; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+.case:hover { border-color: var(--accent); }
+.case[aria-pressed="true"] { border-color: var(--accent); background: var(--info-bg); color: var(--accent); font-weight: 600; }
+.tips.case-hint { background: var(--info-bg); border-color: transparent; }
+.tips.urgent { background: var(--low-bg); border-color: transparent; }
+.tips .stop-title { display: block; margin-top: 12px; }
+.tips p { margin: 8px 0 0; }
+#pick-out .tips { margin-bottom: 10px; }
+.cite { font-size: 12px; white-space: nowrap; }
+.tips summary, .cost summary { cursor: pointer; font-weight: 600; }
+.cost { border-top: 1px solid var(--border); margin: 12px 0; padding-top: 10px; font-size: 14px; }
+.cost summary { color: var(--accent); font-weight: 500; }
+.cost ul, .tips ul.market { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 4px; }
+.cost li, .market li { display: flex; justify-content: space-between; gap: 14px; }
+.cost li b, .market li b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tips ul.market li { display: grid; grid-template-columns: 84px 100px minmax(0, 1fr); justify-content: start; align-items: baseline; }

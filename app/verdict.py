@@ -116,10 +116,14 @@ def verdict(clinic: Clinic, score: Dict, need: Optional[str] = None, coverage: O
     fit = _fit_check(clinic, coverage)
     if fit:
         checks.append(fit)
+    if clinic.price_warning:
+        checks.append({"status": "warn", "title": "В прайсе есть лечение мышьяком",
+                       "detail": f"«{clinic.price_warning}» — строка из прайса на YDoc. Показаний для мышьяка в современной "
+                                 "стоматологии нет, он может повредить десну и кость"})
     statuses = [c["status"] for c in checks]
     if "bad" in statuses:
         level, title = "bad", "Не рекомендуем без проверки"
-    elif checks[0]["status"] == "ok" and checks[1]["status"] == "ok":
+    elif checks[0]["status"] == "ok" and checks[1]["status"] == "ok" and not clinic.price_warning:
         level, title = "good", "Можно доверять"
     else:
         level, title = "ok", "Можно, но проверьте пункты с ⚠️"
